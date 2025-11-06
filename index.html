@@ -1,0 +1,242 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ReyAir — авиабилеты (enhanced)</title>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+  <!-- Leaflet (map) -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <style>
+    :root { font-size: 16px; }
+    body { margin: 0; font-family: 'Inter', Arial, sans-serif; background: #f6f8fb; color: #0f172a; }
+    .container { max-width: 62.5rem; margin: auto; padding: 1.25rem; }
+    header, footer { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.5rem; }
+    h1 { margin:0; font-size:1.25rem; }
+    nav ul { display:flex; list-style:none; gap:0.75rem; padding:0; margin:0; }
+    nav a { text-decoration:none; font-weight:600; color:#0f172a; }
+
+    .hero { margin:1.875rem 0; padding:1.25rem; background:#fff; border-radius:0.625rem; box-shadow:0 0.1875rem 0.625rem rgba(0,0,0,0.05); }
+    .hero h2 { margin-top:0; }
+    .search { display:flex; flex-wrap:wrap; gap:0.625rem; margin-top:0.625rem; }
+    input, select, button { padding:0.5rem; border:1px solid #e0e0e0; border-radius:0.375rem; font-family:inherit; font-size:1rem; }
+    button { background:#0366d6; color:#fff; border:none; cursor:pointer; transition:background 0.3s; }
+    button:hover { background:#024ea4; }
+
+    .flight { display:flex; justify-content:space-between; align-items:center; padding:0.75rem; background:#fff; margin:0.625rem 0; border-radius:0.5rem; box-shadow:0 0.125rem 0.5rem rgba(0,0,0,0.05); flex-wrap:wrap; gap:0.5rem; }
+    .reviews { display:grid; grid-template-columns:repeat(auto-fit,minmax(15.625rem,1fr)); gap:0.625rem; margin-top:1.25rem; }
+    .review { background:#fff; padding:0.75rem; border-radius:0.5rem; box-shadow:0 0.125rem 0.5rem rgba(0,0,0,0.05); }
+    footer { margin-top:1.25rem; font-size:0.875rem; }
+
+    /* --- Горизонтальный аккордеон --- */
+    .accordion-wrap { margin: 1.25rem 0; display:flex; gap:0.5rem; height: 14rem; }
+    .accordion { display:flex; width:100%; height:100%; overflow:hidden; border-radius:0.5rem; box-shadow:0 0.125rem 0.5rem rgba(0,0,0,0.05); }
+    .acc-item { flex: 0 0 auto; width: 0; overflow: hidden; display:flex; align-items:center; justify-content:center; position:relative; transition: width 400ms cubic-bezier(.2,.9,.2,1); background:#fff; }
+    .acc-item > .content { padding:1rem; min-width:180px; }
+    .acc-item .label { position:absolute; left:8px; top:8px; font-weight:700; }
+    .acc-item.active { width: 40%; }
+    .acc-item:not(.active) { width: calc((100% - 40%)/4); }
+
+    /* --- OnePageScroll sections --- */
+    .fullpage { position:relative; height: calc(100vh - 40px); overflow:hidden; }
+    .fp-section { width:100%; height:100vh; display:flex; align-items:center; justify-content:center; transition: transform 600ms ease; }
+    .fp-container { width:100%; height:100vh; }
+
+    /* Video player styles */
+    .video-wrap { background:#000; border-radius:8px; overflow:hidden; max-width:900px; margin:1rem auto; }
+    .video-controls { display:flex; gap:8px; align-items:center; padding:8px; background:rgba(255,255,255,0.03); }
+    .progress { flex:1; height:6px; background:rgba(255,255,255,0.15); cursor:pointer; border-radius:3px; }
+    .progress > .bar { height:100%; width:0%; background:rgba(255,255,255,0.8); border-radius:3px; }
+
+    /* Map container */
+    #map { height:300px; border-radius:8px; margin-top:1rem; }
+
+    /* Responsive tweaks */
+    @media (max-width:48rem) { .container { padding:1rem; } h1 { font-size:1.125rem; } .search { flex-direction:column; } .acc-item.active { width: 60%; } .acc-item:not(.active) { width: calc((100% - 60%)/4); } }
+    @media (max-width:30rem) { :root { font-size:15px; } nav ul { flex-direction:column; gap:0.5rem; align-items:flex-start; } .flight strong { width:100%; text-align:right; } .acc-item.active { width: 100%; } .acc-item:not(.active) { width:0; } }
+    @media (max-width:20rem) { :root { font-size:14px; } .hero { padding:1rem; } }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <h1>ReyAir</h1>
+      <nav>
+        <ul>
+          <li><a href="#">Главная</a></li>
+          <li><a href="#routes">Маршруты</a></li>
+          <li><a href="#reviews">Отзывы</a></li>
+        </ul>
+      </nav>
+    </header>
+
+    <section class="hero">
+      <h2>Поиск авиабилетов</h2>
+      <div class="search">
+        <input placeholder="Откуда" value="Астана">
+        <input placeholder="Куда" value="Москва">
+        <input type="date">
+        <button id="findBtn">Найти</button>
+      </div>
+    </section>
+
+    <!-- Horizontal accordion -->
+    <section class="accordion-wrap" aria-label="Аккордеон маршрутов">
+      <div class="accordion" id="accordion">
+        <div class="acc-item" data-index="0"><div class="label">A</div><div class="content"><h4>Астана → Москва</h4><p>08:30 — 13:10 · без пересадок · ₸ 42 000</p></div></div>
+
+        <div class="acc-item" data-index="1"><div class="label">B</div><div class="content"><h4>Астана → Москва</h4><p>06:20 — 12:00 · 1 пересадка · ₸ 32 000</p></div></div>
+        
+        <div class="acc-item" data-index="2"><div class="label">C</div><div class="content"><h4>Астана → Стамбул</h4><p>09:00 — 13:30 · без пересадок · ₸ 56 000</p></div></div>
+        
+        <div class="acc-item" data-index="3"><div class="label">D</div><div class="content"><h4>Астана → Ташкент</h4><p>07:00 — 08:50 · без пересадок · ₸ 20 000</p></div></div>
+      </div>
+    </section>
+
+    <!-- OnePageScroll container -->
+    <div class="fullpage" id="fullpage">
+      <div class="fp-container" id="fpContainer" style="transform:translateY(0)">
+        <section class="fp-section" style="background:#fefefe;"><h2>Секция 1 — Главная</h2></section>
+        <section class="fp-section" style="background:#fffef2;"><h2>Секция 2 — Поиск</h2></section>
+        <section class="fp-section" style="background:#f2fff7;"><h2>Секция 3 — Карта</h2></section>
+        <section class="fp-section" style="background:#f7f2ff;"><h2>Секция 4 — Видео</h2></section>
+      </div>
+    </div>
+
+    <!-- Video player -->
+    <section class="video-wrap">
+      <video id="demoVideo" width="100%" preload="metadata">
+        <source src="IMG_3407.MOV" type="video/mp4">
+        Ваш браузер не поддерживает видео.
+      </video>
+      <div class="video-controls">
+        <button id="play">►</button>
+        <div class="progress" id="progress"><div class="bar" id="bar"></div></div>
+        <span id="time">0:00 / 0:00</span>
+        <button id="mute">🔊</button>
+        <select id="speed"><option value="1">1x</option><option value="1.5">1.5x</option><option value="0.5">0.5x</option></select>
+      </div>
+    </section>
+
+    <!-- Map -->
+    <section id="mapSection">
+      <h3>Карта</h3>
+      <div id="map"></div>
+    </section>
+
+    <section id="reviews">
+      <h3>Отзывы</h3>
+      <div class="reviews">
+        <div class="review"><strong>Андрей</strong><br>Быстро и удобно! ⭐⭐⭐⭐⭐</div>
+        <div class="review"><strong>Михаил</strong><br>Хорошие цены. ⭐⭐⭐⭐</div>
+        <div class="review"><strong>Зарина</strong><br>Удобный интерфейс. ⭐⭐⭐⭐⭐</div>
+      </div>
+    </section>
+
+    <footer>
+      <small>© ReyAir, 2025</small>
+      <div>Telegram · Instagram</div>
+    </footer>
+  </div>
+
+  <!-- Leaflet script -->
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script>
+    /* ====== Горизонтальный аккордеон ====== */
+    (function(){
+      const acc = document.getElementById('accordion');
+      const items = Array.from(acc.querySelectorAll('.acc-item'));
+      function setActive(idx){
+        items.forEach((el,i)=> el.classList.toggle('active', i===idx));
+      }
+      setActive(0);
+      items.forEach((el, i)=> el.addEventListener('click', ()=> setActive(i)));
+      function adjust(){
+        const w = window.innerWidth;
+        const mobile = w < 768;
+        items.forEach(item=> item.style.width='');
+        if(mobile){
+          items.forEach(item=> item.classList.remove('active'));
+          items[0].classList.add('active');
+        } else {
+          if(!items.some(i=> i.classList.contains('active'))) items[0].classList.add('active');
+        }
+      }
+      window.addEventListener('resize', adjust);
+      adjust();
+    })();
+
+    /* ====== OnePageScroll ====== */
+    (function(){
+      const container = document.getElementById('fpContainer');
+      const sections = container.children;
+      let index = 0;
+      let ticking = false;
+
+      function goTo(i){
+        index = Math.max(0, Math.min(sections.length-1, i));
+        container.style.transform = `translateY(${-index * 100}vh)`;
+      }
+
+      function handleWheel(e){
+        if(ticking) return;
+        ticking = true;
+        setTimeout(()=> ticking = false, 800);
+        if(e.deltaY > 0) goTo(index+1); else goTo(index-1);
+      }
+
+      let wheelTimer = null;
+      window.addEventListener('wheel', function(e){
+        if(wheelTimer) return; wheelTimer = setTimeout(()=> wheelTimer=null, 600);
+        handleWheel(e);
+      }, {passive:true});
+
+      let startY = null;
+      window.addEventListener('touchstart', e=> startY = e.changedTouches[0].clientY, {passive:true});
+      window.addEventListener('touchend', e=>{
+        if(startY == null) return;
+        const diff = startY - e.changedTouches[0].clientY;
+        if(Math.abs(diff) > 50){ if(diff>0) goTo(index+1); else goTo(index-1); }
+        startY = null;
+      }, {passive:true});
+
+      window.addEventListener('keydown', e=>{
+        if(e.key === 'ArrowDown') goTo(index+1);
+        if(e.key === 'ArrowUp') goTo(index-1);
+      });
+    })();
+
+    /* ====== Video player ====== */
+    (function(){
+      const video = document.getElementById('demoVideo');
+      const play = document.getElementById('play');
+      const progress = document.getElementById('progress');
+      const bar = document.getElementById('bar');
+      const time = document.getElementById('time');
+      const mute = document.getElementById('mute');
+      const speed = document.getElementById('speed');
+
+      function fmt(s){
+        if(isNaN(s)) return '0:00';
+        const m = Math.floor(s/60); const sec = Math.floor(s%60).toString().padStart(2,'0');
+        return m + ':' + sec;
+      }
+
+      video.addEventListener('loadedmetadata', ()=> time.textContent = `${fmt(0)} / ${fmt(video.duration)}`);
+      video.addEventListener('timeupdate', ()=>{ bar.style.width = (video.currentTime / video.duration) * 100 + '%'; time.textContent = `${fmt(video.currentTime)} / ${fmt(video.duration)}`; });
+      play.addEventListener('click', ()=>{ if(video.paused){ video.play(); play.textContent = '❚❚'; } else { video.pause(); play.textContent = '►'; }});
+      progress.addEventListener('click', e=>{ const r = progress.getBoundingClientRect(); const pct = (e.clientX - r.left) / r.width; video.currentTime = pct * video.duration; });
+      mute.addEventListener('click', ()=>{ video.muted = !video.muted; mute.textContent = video.muted ? '🔈' : '🔊'; });
+      speed.addEventListener('change', ()=> video.playbackRate = parseFloat(speed.value));
+    })();
+
+    /* ====== Leaflet map (Астана) ====== */
+    (function(){
+      const map = L.map('map', { scrollWheelZoom:false }).setView([51.1694, 71.4491], 6); // Астана coords
+      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap' }).addTo(map);
+      const myIcon = L.divIcon({ className: 'custom-marker', html: '<div style="width:18px;height:18px;border-radius:50%;background:#0366d6;border:2px solid #fff;"></div>', iconSize:[18,18], iconAnchor:[9,9] });
+      L.marker([51.1694, 71.4491], { icon: myIcon }).addTo(map).bindPopup('Астана — главный хаб');
+    })();
+  </script>
+</body>
+</html>
